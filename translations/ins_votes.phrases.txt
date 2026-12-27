@@ -1,0 +1,353 @@
+"Phrases"
+{
+	"Main Menu Title"
+	{
+		"en"			"Player Vote Menu"
+		"ru"			"Меню голосования"
+	}
+
+	"Main Menu Kick Ban"
+	{
+		"#format"		"{1:d}"
+		"en"			"Kick Player ({1} min ban)"
+		"ru"			"Кикнуть игрока (бан {1} мин)"
+	}
+
+	"Main Menu Kick Only"
+	{
+		"en"			"Kick Player"
+		"ru"			"Кикнуть игрока"
+	}
+
+	"Main Menu Difficulty"
+	{
+		"en"			"Bot Difficulty"
+		"ru"			"Сложность ботов"
+	}
+
+	"Main Menu Difficulty Current"
+	{
+		"#format"		"{1:s}"
+		"en"			"Bot Difficulty [{1}]"
+		"ru"			"Сложность ботов [{1}]"
+	}
+
+	"Main Menu Map"
+	{
+		"en"			"Change Map"
+		"ru"			"Сменить карту"
+	}
+
+	"Kick Menu Title"
+	{
+		"en"			"Select Player to Kick:"
+		"ru"			"Выберите игрока для кика:"
+	}
+
+	"Difficulty Menu Title"
+	{
+		"en"			"Select Bot Difficulty:"
+		"ru"			"Выберите сложность ботов:"
+	}
+
+	"Difficulty Item Current"
+	{
+		"#format"		"{1:s}"
+		"en"			"{1} [Current]"
+		"ru"			"{1} [Текущая]"
+	}
+
+	"Difficulty Easy"
+	{
+		"en"			"Easy"
+		"ru"			"Лёгкая"
+	}
+
+	"Difficulty Normal"
+	{
+		"en"			"Normal"
+		"ru"			"Обычная"
+	}
+
+	"Difficulty Hard"
+	{
+		"en"			"Hard"
+		"ru"			"Сложная"
+	}
+
+	"Difficulty Hell"
+	{
+		"en"			"Hell"
+		"ru"			"Ад"
+	}
+
+	"Map Menu Title"
+	{
+		"en"			"Select Map:"
+		"ru"			"Выберите карту:"
+	}
+
+	"Vote Option Yes"
+	{
+		"en"			"Yes"
+		"ru"			"Да"
+	}
+
+	"Vote Option No"
+	{
+		"en"			"No"
+		"ru"			"Нет"
+	}
+
+	"Vote Prompt Kick Ban"
+	{
+		"#format"		"{1:s},{2:d}"
+		"en"			"Kick {1} ({2} min ban)?"
+		"ru"			"Кикнуть {1} (бан {2} мин)?"
+	}
+
+	"Vote Prompt Kick Only"
+	{
+		"#format"		"{1:s}"
+		"en"			"Kick {1}?"
+		"ru"			"Кикнуть {1}?"
+	}
+
+	"Vote Prompt Difficulty"
+	{
+		"#format"		"{1:s}"
+		"en"			"Set bot difficulty to {1}?"
+		"ru"			"Установить сложность ботов: {1}?"
+	}
+
+	"Vote Prompt Map"
+	{
+		"#format"		"{1:s}"
+		"en"			"Change map to {1} now?"
+		"ru"			"Сменить карту на {1} сейчас?"
+	}
+
+	"Vote Disabled"
+	{
+		"en"			"[Vote] Player voting is currently disabled."
+		"ru"			"[Голосование] Голосование сейчас отключено."
+	}
+
+	"Vote Map Changing"
+	{
+		"en"			"[Vote] Map change is already in progress."
+		"ru"			"[Голосование] Смена карты уже выполняется."
+	}
+
+	"Vote Already Active"
+	{
+		"en"			"[Vote] A vote is already in progress."
+		"ru"			"[Голосование] Голосование уже идёт."
+	}
+
+	"Vote Global Cooldown"
+	{
+		"#format"		"{1:d}"
+		"en"			"[Vote] Please wait {1}s before starting another vote."
+		"ru"			"[Голосование] Подождите {1} сек. перед новым голосованием."
+	}
+
+	"Vote Caller Cooldown"
+	{
+		"#format"		"{1:d}"
+		"en"			"[Vote] Your previous vote failed. Wait {1}s before calling another."
+		"ru"			"[Голосование] Ваше прошлое голосование не прошло. Подождите {1} сек."
+	}
+
+	"Vote No Voters"
+	{
+		"en"			"[Vote] No eligible players available to vote."
+		"ru"			"[Голосование] Нет подходящих игроков для голосования."
+	}
+
+	"Kick Not Enough Humans"
+	{
+		"#format"		"{1:d}"
+		"en"			"[Vote] At least {1} human players are required for a kick vote."
+		"ru"			"[Голосование] Для голосования за кик нужно минимум {1} игроков."
+	}
+
+	"Kick No Targets"
+	{
+		"en"			"[Vote] No valid players available to kick."
+		"ru"			"[Голосование] Нет доступных игроков для кика."
+	}
+
+	"Kick Target Left"
+	{
+		"en"			"[Vote] That player is no longer on the server."
+		"ru"			"[Голосование] Этот игрок уже покинул сервер."
+	}
+
+	"Kick Target Immune"
+	{
+		"en"			"[Vote] You cannot start a kick vote against that player."
+		"ru"			"[Голосование] Нельзя начать голосование за кик этого игрока."
+	}
+
+	"Kick Target Cooldown"
+	{
+		"#format"		"{1:d}"
+		"en"			"[Vote] That player was recently voted on. Wait {1}s."
+		"ru"			"[Голосование] За этого игрока недавно голосовали. Подождите {1} сек."
+	}
+
+	"Difficulty Insbots Missing"
+	{
+		"en"			"[Vote] InsBots is not loaded on this server."
+		"ru"			"[Голосование] InsBots не загружен на этом сервере."
+	}
+
+	"Difficulty Already Active"
+	{
+		"en"			"[Vote] That difficulty preset is already active."
+		"ru"			"[Голосование] Эта сложность уже активна."
+	}
+
+	"Map Vote Grace Period"
+	{
+		"#format"		"{1:d}"
+		"en"			"[Vote] Map voting is locked for another {1}s after map start."
+		"ru"			"[Голосование] Смена карты доступна через {1} сек. после начала карты."
+	}
+
+	"Map List Empty"
+	{
+		"en"			"[Vote] No other maps are available in the map list."
+		"ru"			"[Голосование] В списке нет других доступных карт."
+	}
+
+	"Map Invalid"
+	{
+		"en"			"[Vote] Selected map is no longer valid."
+		"ru"			"[Голосование] Выбранная карта недоступна."
+	}
+
+	"Vote Started Kick Ban"
+	{
+		"#format"		"{1:s},{2:s},{3:d}"
+		"en"			"[Vote] {1} started a vote to kick {2} ({3} min ban)."
+		"ru"			"[Голосование] {1} запустил голосование за кик {2} (бан {3} мин)."
+	}
+
+	"Vote Started Kick Only"
+	{
+		"#format"		"{1:s},{2:s}"
+		"en"			"[Vote] {1} started a vote to kick {2}."
+		"ru"			"[Голосование] {1} запустил голосование за кик {2}."
+	}
+
+	"Vote Started Difficulty"
+	{
+		"#format"		"{1:s},{2:s}"
+		"en"			"[Vote] {1} started a vote to set bot difficulty to {2}."
+		"ru"			"[Голосование] {1} запустил голосование за сложность ботов: {2}."
+	}
+
+	"Vote Started Map"
+	{
+		"#format"		"{1:s},{2:s}"
+		"en"			"[Vote] {1} started a vote to change map to {2}."
+		"ru"			"[Голосование] {1} запустил голосование за смену карты на {2}."
+	}
+
+	"Vote Cancelled"
+	{
+		"en"			"[Vote] Vote cancelled."
+		"ru"			"[Голосование] Голосование отменено."
+	}
+
+	"Vote Failed No Votes"
+	{
+		"en"			"[Vote] Vote failed: no votes cast."
+		"ru"			"[Голосование] Голосование не прошло: никто не проголосовал."
+	}
+
+	"Vote Failed Low Turnout"
+	{
+		"#format"		"{1:d},{2:d}"
+		"en"			"[Vote] Vote failed: not enough voters ({1}/{2} required)."
+		"ru"			"[Голосование] Голосование не прошло: недостаточно голосов ({1}/{2})."
+	}
+
+	"Vote Failed Ratio"
+	{
+		"#format"		"{1:d},{2:d},{3:d},{4:d}"
+		"en"			"[Vote] Vote failed ({1} Yes / {2} No, {3}% - need {4}%)."
+		"ru"			"[Голосование] Голосование не прошло (Да: {1} / Нет: {2}, {3}% - нужно {4}%)."
+	}
+
+	"Vote Passed Kick Ban"
+	{
+		"#format"		"{1:s},{2:d},{3:d},{4:d},{5:d}"
+		"en"			"[Vote] Vote passed ({3} Yes / {4} No, {5}%): banning {1} for {2} min."
+		"ru"			"[Голосование] Голосование прошло (Да: {3} / Нет: {4}, {5}%): бан {1} на {2} мин."
+	}
+
+	"Vote Passed Kick Only"
+	{
+		"#format"		"{1:s},{2:d},{3:d},{4:d}"
+		"en"			"[Vote] Vote passed ({2} Yes / {3} No, {4}%): kicking {1}."
+		"ru"			"[Голосование] Голосование прошло (Да: {2} / Нет: {3}, {4}%): кик {1}."
+	}
+
+	"Vote Passed Kick Evaded"
+	{
+		"#format"		"{1:s},{2:d},{3:d},{4:d},{5:d}"
+		"en"			"[Vote] Vote passed ({3} Yes / {4} No, {5}%): {1} left mid-vote and was banned for {2} min."
+		"ru"			"[Голосование] Голосование прошло (Да: {3} / Нет: {4}, {5}%): {1} вышел во время голосования и получил бан на {2} мин."
+	}
+
+	"Vote Passed Kick Left"
+	{
+		"#format"		"{1:s},{2:d},{3:d},{4:d}"
+		"en"			"[Vote] Vote passed ({2} Yes / {3} No, {4}%): {1} already left the server."
+		"ru"			"[Голосование] Голосование прошло (Да: {2} / Нет: {3}, {4}%): {1} уже покинул сервер."
+	}
+
+	"Kick Disconnect Message Ban"
+	{
+		"#format"		"{1:d}"
+		"en"			"You were kicked by player vote ({1} min temporary ban)."
+		"ru"			"Вы были кикнуты голосованием игроков (бан на {1} мин)."
+	}
+
+	"Kick Disconnect Message Only"
+	{
+		"en"			"You were kicked by player vote."
+		"ru"			"Вы были кикнуты голосованием игроков."
+	}
+
+	"Vote Passed Difficulty"
+	{
+		"#format"		"{1:s},{2:d},{3:d},{4:d}"
+		"en"			"[Vote] Vote passed ({2} Yes / {3} No, {4}%): bot difficulty set to {1}."
+		"ru"			"[Голосование] Голосование прошло (Да: {2} / Нет: {3}, {4}%): сложность ботов — {1}."
+	}
+
+	"Vote Passed Map Delay"
+	{
+		"#format"		"{1:s},{2:d},{3:d},{4:d},{5:d}"
+		"en"			"[Vote] Vote passed ({3} Yes / {4} No, {5}%): changing map to {1} in {2}s."
+		"ru"			"[Голосование] Голосование прошло (Да: {3} / Нет: {4}, {5}%): смена карты на {1} через {2} сек."
+	}
+
+	"Vote Passed Map Now"
+	{
+		"#format"		"{1:s},{2:d},{3:d},{4:d}"
+		"en"			"[Vote] Vote passed ({2} Yes / {3} No, {4}%): changing map to {1}."
+		"ru"			"[Голосование] Голосование прошло (Да: {2} / Нет: {3}, {4}%): смена карты на {1}."
+	}
+
+	"Vote Map Hint"
+	{
+		"#format"		"{1:s},{2:d}"
+		"en"			"Changing map to {1} in {2}s..."
+		"ru"			"Смена карты на {1} через {2} сек..."
+	}
+}
