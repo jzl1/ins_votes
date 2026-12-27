@@ -6,14 +6,7 @@
 		"ru"			"Меню голосования"
 	}
 
-	"Main Menu Kick Ban"
-	{
-		"#format"		"{1:d}"
-		"en"			"Kick Player ({1} min ban)"
-		"ru"			"Кикнуть игрока (бан {1} мин)"
-	}
-
-	"Main Menu Kick Only"
+	"Main Menu Kick"
 	{
 		"en"			"Kick Player"
 		"ru"			"Кикнуть игрока"
@@ -99,32 +92,72 @@
 		"ru"			"Нет"
 	}
 
-	"Vote Prompt Kick Ban"
+	"Vote Option Yes Count"
 	{
-		"#format"		"{1:s},{2:d}"
-		"en"			"Kick {1} ({2} min ban)?"
-		"ru"			"Кикнуть {1} (бан {2} мин)?"
+		"#format"		"{1:d}"
+		"en"			"Yes ({1})"
+		"ru"			"Да ({1})"
 	}
 
-	"Vote Prompt Kick Only"
+	"Vote Option No Count"
+	{
+		"#format"		"{1:d}"
+		"en"			"No ({1})"
+		"ru"			"Нет ({1})"
+	}
+
+	"Vote Tally Yes"
+	{
+		"#format"		"{1:d}"
+		"en"			"Yes: {1}"
+		"ru"			"Да: {1}"
+	}
+
+	"Vote Tally No"
+	{
+		"#format"		"{1:d}"
+		"en"			"No: {1}"
+		"ru"			"Нет: {1}"
+	}
+
+	"Vote Your Choice"
 	{
 		"#format"		"{1:s}"
-		"en"			"Kick {1}?"
-		"ru"			"Кикнуть {1}?"
+		"en"			"Your vote: {1}"
+		"ru"			"Ваш голос: {1}"
+	}
+
+	"Vote Result Passed"
+	{
+		"en"			"Result: Passed!"
+		"ru"			"Итог: Принято!"
+	}
+
+	"Vote Result Failed"
+	{
+		"en"			"Result: Failed"
+		"ru"			"Итог: Отклонено"
+	}
+
+	"Vote Prompt Kick"
+	{
+		"#format"		"{1:s},{2:s}"
+		"en"			"Vote by {1}:\nKick {2}?"
+		"ru"			"Голосование от {1}:\nКикнуть {2}?"
 	}
 
 	"Vote Prompt Difficulty"
 	{
-		"#format"		"{1:s}"
-		"en"			"Set bot difficulty to {1}?"
-		"ru"			"Установить сложность ботов: {1}?"
+		"#format"		"{1:s},{2:s}"
+		"en"			"Vote by {1}:\nSet bot difficulty to {2}?"
+		"ru"			"Голосование от {1}:\nУстановить сложность ботов: {2}?"
 	}
 
 	"Vote Prompt Map"
 	{
-		"#format"		"{1:s}"
-		"en"			"Change map to {1} now?"
-		"ru"			"Сменить карту на {1} сейчас?"
+		"#format"		"{1:s},{2:s}"
+		"en"			"Vote by {1}:\nChange map to {2} now?"
+		"ru"			"Голосование от {1}:\nСменить карту на {2} сейчас?"
 	}
 
 	"Vote Disabled"
@@ -228,14 +261,7 @@
 		"ru"			"[Голосование] Выбранная карта недоступна."
 	}
 
-	"Vote Started Kick Ban"
-	{
-		"#format"		"{1:s},{2:s},{3:d}"
-		"en"			"[Vote] {1} started a vote to kick {2} ({3} min ban)."
-		"ru"			"[Голосование] {1} запустил голосование за кик {2} (бан {3} мин)."
-	}
-
-	"Vote Started Kick Only"
+	"Vote Started Kick"
 	{
 		"#format"		"{1:s},{2:s}"
 		"en"			"[Vote] {1} started a vote to kick {2}."

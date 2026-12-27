@@ -9,7 +9,7 @@ public Plugin myinfo =
 {
     name        = "INS:MIC Player Votes",
     author      = "",
-    description = "Player voting system (!vote) for Insurgency: MIC — Kick (30m ban), InsBots Difficulty, and Immediate Map Change.",
+    description = "Player voting system (!vote) for Insurgency: MIC — Kick, InsBots Difficulty, and Immediate Map Change.",
     version     = PLUGIN_VERSION,
     url         = ""
 };
@@ -58,17 +58,39 @@ StringMap g_hTargetKickCooldown = null;
 Handle    g_hMapChangeTimer = null;
 char      g_sPendingMap[PLATFORM_MAX_PATH];
 
+enum VoteChoice
+{
+    VoteChoice_None = 0,
+    VoteChoice_Yes,
+    VoteChoice_No
+};
+
+#define VOTE_RESULT_DISPLAY_TIME 3
+
 // Active vote context
-VoteType  g_eActiveVote = VoteType_None;
-int       g_iVoteCallerUserId = 0;
-char      g_sVoteCallerKey[64];
-char      g_sVoteCallerName[MAX_NAME_LENGTH];
-int       g_iVoteTargetUserId = 0;
-char      g_sVoteTargetName[MAX_NAME_LENGTH];
-char      g_sVoteTargetAuth[64];
-char      g_sVoteTargetIP[64];
-char      g_sVoteTargetKey[64];
-char      g_sVoteValue[PLATFORM_MAX_PATH]; // difficulty key or map name
+VoteType   g_eActiveVote = VoteType_None;
+int        g_iVoteCallerUserId = 0;
+char       g_sVoteCallerKey[64];
+char       g_sVoteCallerName[MAX_NAME_LENGTH];
+int        g_iVoteTargetUserId = 0;
+char       g_sVoteTargetName[MAX_NAME_LENGTH];
+char       g_sVoteTargetAuth[64];
+char       g_sVoteTargetIP[64];
+char       g_sVoteTargetKey[64];
+char       g_sVoteValue[PLATFORM_MAX_PATH]; // difficulty key or map name
+
+// Live panel vote tracking
+Handle     g_hVoteTimer = null;
+float      g_flVoteEndTime = 0.0;
+int        g_iEligibleCount = 0;
+int        g_iYesVotes = 0;
+int        g_iNoVotes = 0;
+bool       g_bClientEligible[MAXPLAYERS + 1];
+VoteChoice g_eClientVote[MAXPLAYERS + 1];
+bool       g_bClientPanelOpen[MAXPLAYERS + 1];
+bool       g_bClientDismissed[MAXPLAYERS + 1];
+bool       g_bRedrawingVotePanel = false;
+bool       g_bRedrawPending = false;
 
 public void OnPluginStart()
 {
@@ -104,6 +126,7 @@ public void OnMapStart()
 {
     g_flMapStartTime = GetEngineTime();
     g_hMapChangeTimer = null;
+    g_hVoteTimer = null;
     g_sPendingMap[0] = '\0';
     ClearActiveVoteState();
     RefreshMapList();
@@ -112,7 +135,32 @@ public void OnMapStart()
 public void OnMapEnd()
 {
     g_hMapChangeTimer = null;
+    g_hVoteTimer = null;
     ClearActiveVoteState();
+}
+
+public void OnClientDisconnect(int client)
+{
+    if (client <= 0 || client > MaxClients)
+        return;
+
+    bool wasEligibleUnvoted = (g_eActiveVote != VoteType_None
+                               && g_bClientEligible[client]
+                               && g_eClientVote[client] == VoteChoice_None);
+
+    g_bClientEligible[client] = false;
+    g_eClientVote[client] = VoteChoice_None;
+    g_bClientPanelOpen[client] = false;
+    g_bClientDismissed[client] = false;
+
+    if (wasEligibleUnvoted)
+    {
+        if (g_iEligibleCount > 0)
+            g_iEligibleCount--;
+
+        if (AllEligibleVoted())
+            FinishActiveVote();
+    }
 }
 
 // ============================================================================
@@ -131,6 +179,19 @@ static void ClearActiveVoteState()
     g_sVoteTargetIP[0] = '\0';
     g_sVoteTargetKey[0] = '\0';
     g_sVoteValue[0] = '\0';
+
+    g_flVoteEndTime = 0.0;
+    g_iEligibleCount = 0;
+    g_iYesVotes = 0;
+    g_iNoVotes = 0;
+    g_bRedrawPending = false;
+    for (int i = 0; i <= MaxClients; i++)
+    {
+        g_bClientEligible[i] = false;
+        g_eClientVote[i] = VoteChoice_None;
+        g_bClientPanelOpen[i] = false;
+        g_bClientDismissed[i] = false;
+    }
 }
 
 static bool IsVoteAdmin(int client)
@@ -323,6 +384,15 @@ public Action Listener_SmVote(int client, const char[] command, int argc)
         return Plugin_Stop;
     }
 
+    // If a vote is currently active and this player is in the voter pool,
+    // re-display the live vote panel (e.g. if they dismissed it or had another menu open).
+    if (g_eActiveVote != VoteType_None && g_bClientEligible[client])
+    {
+        g_bClientDismissed[client] = false;
+        SendVotePanelToClient(client);
+        return Plugin_Stop;
+    }
+
     if (!CanCallerStartVote(client, true))
         return Plugin_Stop;
 
@@ -345,11 +415,7 @@ static void ShowMainVoteMenu(int client)
     char itemText[128];
 
     // 1. Kick Player
-    int banTime = g_cvBanTime.IntValue;
-    if (banTime > 0)
-        Format(itemText, sizeof(itemText), "%T", "Main Menu Kick Ban", client, banTime);
-    else
-        Format(itemText, sizeof(itemText), "%T", "Main Menu Kick Only", client);
+    Format(itemText, sizeof(itemText), "%T", "Main Menu Kick", client);
     menu.AddItem("kick", itemText);
 
     // 2. Bot Difficulty (only when insbots is loaded)
@@ -539,11 +605,7 @@ static void StartKickVote(int caller, int target, int teamFilter)
         return;
     }
 
-    int banTime = g_cvBanTime.IntValue;
-    if (banTime > 0)
-        PrintToChatAll("%t", "Vote Started Kick Ban", g_sVoteCallerName, g_sVoteTargetName, banTime);
-    else
-        PrintToChatAll("%t", "Vote Started Kick Only", g_sVoteCallerName, g_sVoteTargetName);
+    PrintToChatAll("%t", "Vote Started Kick", g_sVoteCallerName, g_sVoteTargetName);
 }
 
 // ============================================================================
@@ -779,24 +841,51 @@ static void StartMapVote(int caller, const char[] mapName)
 }
 
 // ============================================================================
-// Shared Localized Yes/No Vote Menu & Tallying
+// Shared Localized Live-Updating Yes/No Vote Panel & Tallying
 // ============================================================================
+
+static bool AllEligibleVoted()
+{
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        if (g_bClientEligible[i] && g_eClientVote[i] == VoteChoice_None && IsClientInGame(i) && !IsFakeClient(i))
+            return false;
+    }
+    return true;
+}
 
 static bool LaunchYesNoVote(int[] voters, int voterCount)
 {
-    Menu vote = new Menu(Handler_VoteMenu, MENU_ACTIONS_ALL);
-    vote.SetTitle("Vote");
-    vote.AddItem("yes", "Yes");
-    vote.AddItem("no", "No");
-    vote.ExitButton = false;
-    vote.VoteResultCallback = Handler_VoteResults;
+    if (IsVoteInProgress() || g_hVoteTimer != null || voterCount <= 0)
+        return false;
 
     int duration = g_cvDuration.IntValue;
-    if (!vote.DisplayVote(voters, voterCount, duration))
+    g_flVoteEndTime = GetEngineTime() + float(duration);
+    g_iEligibleCount = 0;
+    g_iYesVotes = 0;
+    g_iNoVotes = 0;
+
+    for (int i = 0; i < voterCount; i++)
     {
-        delete vote;
-        return false;
+        int client = voters[i];
+        if (client <= 0 || client > MaxClients || !IsClientInGame(client) || IsFakeClient(client))
+            continue;
+        g_bClientEligible[client] = true;
+        g_eClientVote[client] = VoteChoice_None;
+        g_bClientDismissed[client] = false;
+        g_iEligibleCount++;
     }
+
+    if (g_iEligibleCount <= 0)
+        return false;
+
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        if (g_bClientEligible[i])
+            SendVotePanelToClient(i);
+    }
+
+    g_hVoteTimer = CreateTimer(float(duration), Timer_VoteEnd, _, TIMER_FLAG_NO_MAPCHANGE);
     return true;
 }
 
@@ -804,11 +893,7 @@ static void FormatVoteTitle(int client, char[] buffer, int maxlen)
 {
     if (g_eActiveVote == VoteType_Kick)
     {
-        int banTime = g_cvBanTime.IntValue;
-        if (banTime > 0)
-            Format(buffer, maxlen, "%T", "Vote Prompt Kick Ban", client, g_sVoteTargetName, banTime);
-        else
-            Format(buffer, maxlen, "%T", "Vote Prompt Kick Only", client, g_sVoteTargetName);
+        Format(buffer, maxlen, "%T", "Vote Prompt Kick", client, g_sVoteCallerName, g_sVoteTargetName);
     }
     else if (g_eActiveVote == VoteType_Difficulty)
     {
@@ -818,11 +903,11 @@ static void FormatVoteTitle(int client, char[] buffer, int maxlen)
             Format(diffLabel, sizeof(diffLabel), "%T", g_sDifficultyPhraseKeys[diffIdx], client);
         else
             strcopy(diffLabel, sizeof(diffLabel), g_sVoteValue);
-        Format(buffer, maxlen, "%T", "Vote Prompt Difficulty", client, diffLabel);
+        Format(buffer, maxlen, "%T", "Vote Prompt Difficulty", client, g_sVoteCallerName, diffLabel);
     }
     else if (g_eActiveVote == VoteType_Map)
     {
-        Format(buffer, maxlen, "%T", "Vote Prompt Map", client, g_sVoteValue);
+        Format(buffer, maxlen, "%T", "Vote Prompt Map", client, g_sVoteCallerName, g_sVoteValue);
     }
     else
     {
@@ -830,72 +915,207 @@ static void FormatVoteTitle(int client, char[] buffer, int maxlen)
     }
 }
 
-public int Handler_VoteMenu(Menu menu, MenuAction action, int param1, int param2)
+static void SendVotePanelToClient(int client)
 {
-    if (action == MenuAction_End)
+    if (g_eActiveVote == VoteType_None || !IsClientInGame(client) || IsFakeClient(client))
+        return;
+
+    int remSec = RoundToCeil(g_flVoteEndTime - GetEngineTime());
+    if (remSec < 1)
+        remSec = 1;
+
+    Panel panel = new Panel();
+    char title[192];
+    FormatVoteTitle(client, title, sizeof(title));
+    panel.SetTitle(title);
+
+    if (g_eClientVote[client] == VoteChoice_None)
     {
-        delete menu;
+        char yesItem[64], noItem[64];
+        Format(yesItem, sizeof(yesItem), "%T", "Vote Option Yes Count", client, g_iYesVotes);
+        Format(noItem, sizeof(noItem), "%T", "Vote Option No Count", client, g_iNoVotes);
+        panel.DrawItem(yesItem);
+        panel.DrawItem(noItem);
     }
-    else if (action == MenuAction_Display)
+    else
     {
-        Panel panel = view_as<Panel>(param2);
-        char title[192];
-        FormatVoteTitle(param1, title, sizeof(title));
+        char line[96], choiceLabel[32];
+        Format(line, sizeof(line), "%T", "Vote Tally Yes", client, g_iYesVotes);
+        panel.DrawText(line);
+        Format(line, sizeof(line), "%T", "Vote Tally No", client, g_iNoVotes);
+        panel.DrawText(line);
+
+        Format(choiceLabel, sizeof(choiceLabel), "%T",
+               (g_eClientVote[client] == VoteChoice_Yes) ? "Vote Option Yes" : "Vote Option No",
+               client);
+        Format(line, sizeof(line), "%T", "Vote Your Choice", client, choiceLabel);
+        panel.DrawText(line);
+
+        // Keep key 0 active so CHudMenu stays visible while keys 1-9 pass through to weapon slots.
+        panel.SetKeys(1 << 9);
+    }
+
+    g_bRedrawingVotePanel = true;
+    bool sent = panel.Send(client, Handler_VotePanel, remSec);
+    g_bRedrawingVotePanel = false;
+    delete panel;
+
+    g_bClientPanelOpen[client] = sent;
+}
+
+static void SendFinalVoteResultPanels(bool passed)
+{
+    for (int i = 1; i <= MaxClients; i++)
+    {
+        if (!g_bClientEligible[i] || g_bClientDismissed[i])
+            continue;
+        if (!IsClientInGame(i) || IsFakeClient(i))
+            continue;
+        // Respect players who switched to another menu; players who just voted
+        // already have g_bClientPanelOpen[i] = true set in Handler_VotePanel.
+        if (!g_bClientPanelOpen[i])
+            continue;
+
+        Panel panel = new Panel();
+        char title[192], line[96];
+        FormatVoteTitle(i, title, sizeof(title));
         panel.SetTitle(title);
+
+        Format(line, sizeof(line), "%T", "Vote Tally Yes", i, g_iYesVotes);
+        panel.DrawText(line);
+        Format(line, sizeof(line), "%T", "Vote Tally No", i, g_iNoVotes);
+        panel.DrawText(line);
+        Format(line, sizeof(line), "%T", passed ? "Vote Result Passed" : "Vote Result Failed", i);
+        panel.DrawText(line);
+
+        panel.SetKeys(1 << 9);
+
+        g_bRedrawingVotePanel = true;
+        panel.Send(i, Handler_VoteResultPanel, VOTE_RESULT_DISPLAY_TIME);
+        g_bRedrawingVotePanel = false;
+        delete panel;
     }
-    else if (action == MenuAction_DisplayItem)
+}
+
+public void Frame_RedrawVotePanels()
+{
+    g_bRedrawPending = false;
+    if (g_eActiveVote == VoteType_None)
+        return;
+
+    for (int i = 1; i <= MaxClients; i++)
     {
-        char info[16], disp[64];
-        menu.GetItem(param2, info, sizeof(info));
-        if (StrEqual(info, "yes"))
-            Format(disp, sizeof(disp), "%T", "Vote Option Yes", param1);
-        else
-            Format(disp, sizeof(disp), "%T", "Vote Option No", param1);
-        return RedrawMenuItem(disp);
+        if (!g_bClientEligible[i] || g_bClientDismissed[i])
+            continue;
+        if (!IsClientInGame(i) || IsFakeClient(i))
+            continue;
+        if (!g_bClientPanelOpen[i])
+            continue;
+
+        SendVotePanelToClient(i);
     }
-    else if (action == MenuAction_VoteCancel)
+}
+
+public int Handler_VotePanel(Menu menu, MenuAction action, int client, int param2)
+{
+    if (g_eActiveVote == VoteType_None || client <= 0 || client > MaxClients)
+        return 0;
+
+    if (action == MenuAction_Select)
     {
-        if (g_eActiveVote != VoteType_None)
+        if (!g_bClientEligible[client])
+            return 0;
+
+        if (g_eClientVote[client] == VoteChoice_None)
         {
-            g_flGlobalCooldownUntil = GetEngineTime() + g_cvCooldown.FloatValue;
-            if (param1 == VoteCancel_NoVotes)
+            if (param2 == 1)
             {
-                PrintToChatAll("%t", "Vote Failed No Votes");
-                ApplyFailureCooldowns();
+                g_eClientVote[client] = VoteChoice_Yes;
+                g_iYesVotes++;
+            }
+            else if (param2 == 2)
+            {
+                g_eClientVote[client] = VoteChoice_No;
+                g_iNoVotes++;
             }
             else
             {
-                PrintToChatAll("%t", "Vote Cancelled");
+                return 0;
             }
-            ClearActiveVoteState();
+
+            // Keep this client marked as viewing the vote panel so it stays on screen
+            // with the live tally (or final result if this was the deciding vote).
+            g_bClientPanelOpen[client] = true;
+
+            if (AllEligibleVoted())
+            {
+                FinishActiveVote();
+            }
+            else if (!g_bRedrawPending)
+            {
+                g_bRedrawPending = true;
+                RequestFrame(Frame_RedrawVotePanels);
+            }
+        }
+        else if (param2 == 10)
+        {
+            // Player pressed 0 to hide the live tally panel.
+            g_bClientPanelOpen[client] = false;
+            g_bClientDismissed[client] = true;
+        }
+    }
+    else if (action == MenuAction_Cancel)
+    {
+        if (!g_bRedrawingVotePanel)
+        {
+            g_bClientPanelOpen[client] = false;
+            if (param2 == MenuCancel_Exit)
+                g_bClientDismissed[client] = true;
         }
     }
     return 0;
 }
 
-public void Handler_VoteResults(Menu menu, int num_votes, int num_clients,
-                                const int[][] client_info, int num_items,
-                                const int[][] item_info)
+public int Handler_VoteResultPanel(Menu menu, MenuAction action, int client, int param2)
+{
+    return 0;
+}
+
+public Action Timer_VoteEnd(Handle timer)
+{
+    g_hVoteTimer = null;
+    FinishActiveVote();
+    return Plugin_Stop;
+}
+
+static void FinishActiveVote()
 {
     if (g_eActiveVote == VoteType_None)
         return;
 
-    g_flGlobalCooldownUntil = GetEngineTime() + g_cvCooldown.FloatValue;
-
-    int yesVotes = 0;
-    int noVotes = 0;
-    for (int i = 0; i < num_items; i++)
+    if (g_hVoteTimer != null)
     {
-        char info[16];
-        menu.GetItem(item_info[i][VOTEINFO_ITEM_INDEX], info, sizeof(info));
-        if (StrEqual(info, "yes"))
-            yesVotes = item_info[i][VOTEINFO_ITEM_VOTES];
-        else if (StrEqual(info, "no"))
-            noVotes = item_info[i][VOTEINFO_ITEM_VOTES];
+        delete g_hVoteTimer;
+        g_hVoteTimer = null;
     }
 
+    g_flGlobalCooldownUntil = GetEngineTime() + g_cvCooldown.FloatValue;
+
+    int yesVotes = g_iYesVotes;
+    int noVotes = g_iNoVotes;
     int totalVotes = yesVotes + noVotes;
-    int minVotes = RoundToCeil(float(num_clients) * g_cvMinTurnout.FloatValue);
+
+    if (totalVotes <= 0)
+    {
+        SendFinalVoteResultPanels(false);
+        PrintToChatAll("%t", "Vote Failed No Votes");
+        ApplyFailureCooldowns();
+        ClearActiveVoteState();
+        return;
+    }
+
+    int eligible = (g_iEligibleCount > totalVotes) ? g_iEligibleCount : totalVotes;
+    int minVotes = RoundToCeil(float(eligible) * g_cvMinTurnout.FloatValue);
     if (minVotes < 1)
         minVotes = 1;
 
@@ -906,6 +1126,7 @@ public void Handler_VoteResults(Menu menu, int num_votes, int num_clients,
 
     if (totalVotes < minVotes)
     {
+        SendFinalVoteResultPanels(false);
         PrintToChatAll("%t", "Vote Failed Low Turnout", totalVotes, minVotes);
         ApplyFailureCooldowns();
         ClearActiveVoteState();
@@ -917,6 +1138,7 @@ public void Handler_VoteResults(Menu menu, int num_votes, int num_clients,
 
     if (yesRatio + 0.0001 < requiredRatio)
     {
+        SendFinalVoteResultPanels(false);
         PrintToChatAll("%t", "Vote Failed Ratio", yesVotes, noVotes, yesPct, reqPct);
         ApplyFailureCooldowns();
         ClearActiveVoteState();
@@ -924,6 +1146,8 @@ public void Handler_VoteResults(Menu menu, int num_votes, int num_clients,
     }
 
     // Vote passed!
+    SendFinalVoteResultPanels(true);
+
     switch (g_eActiveVote)
     {
         case VoteType_Kick:
