@@ -3,6 +3,10 @@
 
 #include <sourcemod>
 
+// Optional SourceBans++ native (sbpp_main.smx) — declared directly so the plugin
+// compiles cleanly without requiring sourcebanspp.inc at build time.
+native void SBPP_BanPlayer(int iAdmin, int iTarget, int iTime, const char[] sReason);
+
 #define PLUGIN_VERSION "1.0.0"
 
 public Plugin myinfo =
@@ -92,6 +96,12 @@ bool       g_bClientDismissed[MAXPLAYERS + 1];
 bool       g_bRedrawingVotePanel = false;
 bool       g_bRedrawPending = false;
 
+public APLRes AskPluginLoad2(Handle myself, bool late, char[] error, int err_max)
+{
+    MarkNativeAsOptional("SBPP_BanPlayer");
+    return APLRes_Success;
+}
+
 public void OnPluginStart()
 {
     LoadTranslations("ins_votes.phrases");
@@ -109,7 +119,7 @@ public void OnPluginStart()
     g_cvKickMinHumans      = CreateConVar("sm_insvote_kick_min_humans",      "3",    "Minimum eligible human players required to start a kick vote", _, true, 2.0, true, 64.0);
     g_cvKickTeamOnly       = CreateConVar("sm_insvote_kick_teamonly",        "0",    "0 = all human players vote on kicks, 1 = target's team only", _, true, 0.0, true, 1.0);
     g_cvBanTime            = CreateConVar("sm_insvote_ban_time",             "30",   "Temporary ban duration in minutes when a kick vote passes (0 = kick only)", _, true, 0.0, true, 1440.0);
-    g_cvBanSourceBans      = CreateConVar("sm_insvote_ban_sourcebans",       "1",    "1 = fire OnBanClient/OnBanIdentity (SourceBans++ network-wide), 0 = local server ban only", _, true, 0.0, true, 1.0);
+    g_cvBanSourceBans      = CreateConVar("sm_insvote_ban_sourcebans",       "1",    "1 = use SourceBans++ (SBPP_BanPlayer / sm_addban) when loaded for network-wide bans, 0 = local server ban only", _, true, 0.0, true, 1.0);
 
     AutoExecConfig(true, "ins_votes");
 
@@ -249,6 +259,24 @@ static void SetCooldown(StringMap map, const char[] key, float seconds)
 static bool IsInsbotsAvailable()
 {
     return CommandExists("insbot");
+}
+
+static bool IsSourceBansAvailable()
+{
+    return (GetFeatureStatus(FeatureType_Native, "SBPP_BanPlayer") == FeatureStatus_Available);
+}
+
+static void SanitizeCommandArg(const char[] src, char[] dst, int maxlen)
+{
+    int out = 0;
+    for (int i = 0; src[i] != '\0' && out < maxlen - 1; i++)
+    {
+        char c = src[i];
+        if (c < 32 || c == '"' || c == ';' || c == '\\' || c == '\'')
+            continue;
+        dst[out++] = c;
+    }
+    dst[out] = '\0';
 }
 
 static void QueryInsbotDifficulty(char[] buffer, int maxlen)
@@ -544,8 +572,13 @@ public int Handler_KickMenu(Menu menu, MenuAction action, int client, int param2
             PrintToChat(client, "%t", "Kick Target Immune");
             return 0;
         }
+        if (g_cvKickTeamOnly.BoolValue && GetClientTeam(target) != GetClientTeam(client))
+        {
+            PrintToChat(client, "%t", "Kick Target Immune");
+            return 0;
+        }
 
-        int teamFilter = g_cvKickTeamOnly.BoolValue ? GetClientTeam(target) : -1;
+        int teamFilter = g_cvKickTeamOnly.BoolValue ? GetClientTeam(client) : -1;
         int minHumans = g_cvKickMinHumans.IntValue;
         if (CountEligibleKickHumans(teamFilter) < minHumans)
         {
@@ -1148,7 +1181,12 @@ static void FinishActiveVote()
     // Vote passed!
     SendFinalVoteResultPanels(true);
 
-    switch (g_eActiveVote)
+    // Clear active vote flag before calling external natives (e.g. SBPP_BanPlayer)
+    // so an exception in another plugin can never wedge ins_votes until map change.
+    VoteType passedType = g_eActiveVote;
+    g_eActiveVote = VoteType_None;
+
+    switch (passedType)
     {
         case VoteType_Kick:
             ExecuteKickPass(yesVotes, noVotes, yesPct);
@@ -1182,11 +1220,7 @@ static void ApplyFailureCooldowns()
 static void ExecuteKickPass(int yesVotes, int noVotes, int yesPct)
 {
     int banTime = g_cvBanTime.IntValue;
-    char cmdTag[32];
-    if (g_cvBanSourceBans.BoolValue)
-        strcopy(cmdTag, sizeof(cmdTag), "sm_insvote_kick");
-    else
-        cmdTag[0] = '\0';
+    bool useSBPP = (g_cvBanSourceBans.BoolValue && IsSourceBansAvailable());
 
     char reason[192];
     Format(reason, sizeof(reason), "Voted off by players (started by %s)", g_sVoteCallerName);
@@ -1194,21 +1228,30 @@ static void ExecuteKickPass(int yesVotes, int noVotes, int yesPct)
     int target = GetClientOfUserId(g_iVoteTargetUserId);
     if (target > 0 && IsClientInGame(target))
     {
-        char kickMsg[192];
+        LogAction(0, target, "[ins_votes] Vote kick passed against %L (ban=%d min, sb=%d, caller=%s)",
+                  target, banTime, useSBPP ? 1 : 0, g_sVoteCallerName);
+
         if (banTime > 0)
         {
-            Format(kickMsg, sizeof(kickMsg), "%T", "Kick Disconnect Message Ban", target, banTime);
             PrintToChatAll("%t", "Vote Passed Kick Ban", g_sVoteTargetName, banTime, yesVotes, noVotes, yesPct);
-            BanClient(target, banTime, BANFLAG_AUTO, reason, kickMsg, cmdTag, 0);
+            if (useSBPP)
+            {
+                SBPP_BanPlayer(0, target, banTime, reason);
+            }
+            else
+            {
+                char kickMsg[192];
+                Format(kickMsg, sizeof(kickMsg), "%T", "Kick Disconnect Message Ban", target, banTime);
+                BanClient(target, banTime, BANFLAG_AUTO, reason, kickMsg, "", 0);
+            }
         }
         else
         {
+            char kickMsg[192];
             Format(kickMsg, sizeof(kickMsg), "%T", "Kick Disconnect Message Only", target);
             PrintToChatAll("%t", "Vote Passed Kick Only", g_sVoteTargetName, yesVotes, noVotes, yesPct);
             KickClient(target, "%s", kickMsg);
         }
-        LogAction(0, target, "[ins_votes] Vote kick passed against %L (ban=%d min, sb=%d, caller=%s)",
-                  target, banTime, g_cvBanSourceBans.BoolValue ? 1 : 0, g_sVoteCallerName);
         return;
     }
 
@@ -1217,13 +1260,39 @@ static void ExecuteKickPass(int yesVotes, int noVotes, int yesPct)
     {
         Format(reason, sizeof(reason), "Voted off by players - evaded vote (started by %s)", g_sVoteCallerName);
         bool banned = false;
-        if (g_sVoteTargetAuth[0] != '\0')
+
+        if (useSBPP)
         {
-            banned = BanIdentity(g_sVoteTargetAuth, banTime, BANFLAG_AUTHID, reason, cmdTag, 0);
+            char safeReason[192], safeId[64];
+            SanitizeCommandArg(reason, safeReason, sizeof(safeReason));
+            if (g_sVoteTargetAuth[0] != '\0' && CommandExists("sm_addban"))
+            {
+                SanitizeCommandArg(g_sVoteTargetAuth, safeId, sizeof(safeId));
+                if (safeId[0] != '\0')
+                {
+                    ServerCommand("sm_addban %d \"%s\" \"%s\"", banTime, safeId, safeReason);
+                    ServerExecute();
+                    banned = true;
+                }
+            }
+            else if (g_sVoteTargetIP[0] != '\0' && CommandExists("sm_banip"))
+            {
+                SanitizeCommandArg(g_sVoteTargetIP, safeId, sizeof(safeId));
+                if (safeId[0] != '\0')
+                {
+                    ServerCommand("sm_banip \"%s\" %d \"%s\"", safeId, banTime, safeReason);
+                    ServerExecute();
+                    banned = true;
+                }
+            }
         }
-        else if (g_sVoteTargetIP[0] != '\0')
+
+        if (!banned)
         {
-            banned = BanIdentity(g_sVoteTargetIP, banTime, BANFLAG_IP, reason, cmdTag, 0);
+            if (g_sVoteTargetAuth[0] != '\0')
+                banned = BanIdentity(g_sVoteTargetAuth, banTime, BANFLAG_AUTHID, reason, "", 0);
+            else if (g_sVoteTargetIP[0] != '\0')
+                banned = BanIdentity(g_sVoteTargetIP, banTime, BANFLAG_IP, reason, "", 0);
         }
 
         if (banned)
@@ -1231,7 +1300,7 @@ static void ExecuteKickPass(int yesVotes, int noVotes, int yesPct)
             PrintToChatAll("%t", "Vote Passed Kick Evaded", g_sVoteTargetName, banTime, yesVotes, noVotes, yesPct);
             LogAction(0, -1, "[ins_votes] Anti-evasion ban applied to %s (%s / %s, ban=%d min, sb=%d, caller=%s)",
                       g_sVoteTargetName, g_sVoteTargetAuth, g_sVoteTargetIP, banTime,
-                      g_cvBanSourceBans.BoolValue ? 1 : 0, g_sVoteCallerName);
+                      useSBPP ? 1 : 0, g_sVoteCallerName);
         }
         else
         {

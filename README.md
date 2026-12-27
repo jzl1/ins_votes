@@ -8,7 +8,7 @@ A lightweight SourceMod player voting plugin (`!vote`) designed for *Insurgency:
   - Lists only human players (excludes bots, self, and immune admins via `CanUserTarget`).
   - Excludes the target from voting on their own kick.
   - **Anti-evasion:** captures SteamID and IP at vote start and falls back to `BanIdentity` if the target disconnects mid-vote.
-  - **SourceBans++ compatible:** passes `"sm_insvote_kick"` with `source = 0` (Console) by default so `sbpp_main.smx` enforces the ban across all connected servers (toggleable to local-only via `sm_insvote_ban_sourcebans 0`).
+  - **SourceBans++ compatible:** uses `SBPP_BanPlayer` (and `sm_addban`/`sm_banip` for mid-vote disconnect evasion) attributed to Console (`0`) when `sbpp_main.smx` is loaded so bans sync across all connected servers (toggleable to local-only via `sm_insvote_ban_sourcebans 0`).
 - **Bot Difficulty (`Easy`, `Normal`, `Hard`, `Hell`):**
   - Integrates with `insbots` (`insbot difficulty_raw` / `insbot difficulty <preset>`).
   - Tags and disables the currently active preset; hides itself automatically if `insbots` is not loaded.
@@ -40,6 +40,6 @@ A lightweight SourceMod player voting plugin (`!vote`) designed for *Insurgency:
 | `sm_insvote_kick_min_humans` | `3` | Minimum eligible humans required to start a kick vote |
 | `sm_insvote_kick_teamonly` | `0` | `0` = all humans vote on kicks, `1` = target's team only |
 | `sm_insvote_ban_time` | `30` | Temporary ban duration in minutes (`0` = kick only) |
-| `sm_insvote_ban_sourcebans` | `1` | `1` = trigger `OnBanClient`/`OnBanIdentity` (SourceBans++ network-wide), `0` = local server only |
+| `sm_insvote_ban_sourcebans` | `1` | `1` = use SourceBans++ (`SBPP_BanPlayer` / `sm_addban`) when loaded for network-wide bans, `0` = local server only |
 
 Admins with `ADMFLAG_VOTE` (overrideable via `sm_insvote_bypass`) bypass cooldowns and map-start grace periods.
