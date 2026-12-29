@@ -5,10 +5,14 @@ A lightweight SourceMod player voting plugin (`!vote`) designed for *Insurgency:
 ## Features
 - **Single non-conflicting command:** `!vote` / `/vote` (`sm_vote`) opens a 3-category menu (coexists cleanly alongside SourceMod's stock `basevotes.smx`, with no forced keybinds).
 - **Kick Player (30-min temp ban):**
-  - Lists only human players (excludes bots, self, and immune admins via `CanUserTarget`).
+  - Lists only active play-team human players (excludes bots, spectators/unassigned, self, and immune admins via `CanUserTarget`).
   - Excludes the target from voting on their own kick.
+  - By default, eligible voters who don't vote count as No (`sm_insvote_nonvote_as_no 1`), and votes end early as soon as the outcome is mathematically decided.
   - **Anti-evasion:** captures SteamID and IP at vote start and falls back to `BanIdentity` if the target disconnects mid-vote.
   - **SourceBans++ compatible:** uses `SBPP_BanPlayer` (and `sm_addban`/`sm_banip` for mid-vote disconnect evasion) attributed to Console (`0`) when `sbpp_main.smx` is loaded so bans sync across all connected servers (toggleable to local-only via `sm_insvote_ban_sourcebans 0`).
+- **Live Tally & Caller Auto-Yes:**
+  - Starting a vote automatically casts a `Yes` vote for the caller and keeps a live-updating Yes/No panel on screen (without revealing voter names; weapon keys `1`–`9` stay free after voting, press `0` to dismiss).
+  - Active play teams (`1` & `2`) only: non-admin spectators/unassigned players cannot start votes and are excluded from the eligible voter pool.
 - **Bot Difficulty (`Easy`, `Normal`, `Hard`, `Hell`):**
   - Integrates with `insbots` (`insbot difficulty_raw` / `insbot difficulty <preset>`).
   - Tags and disables the currently active preset; hides itself automatically if `insbots` is not loaded.
@@ -29,9 +33,10 @@ A lightweight SourceMod player voting plugin (`!vote`) designed for *Insurgency:
 |---|---:|---|
 | `sm_insvote_enabled` | `1` | Enable/disable `!vote` |
 | `sm_insvote_duration` | `20` | Vote duration (seconds) |
-| `sm_insvote_ratio` | `0.60` | Minimum Yes fraction of votes cast for Difficulty/Map |
-| `sm_insvote_kick_ratio` | `0.65` | Minimum Yes fraction of votes cast for Kick |
-| `sm_insvote_min_turnout` | `0.50` | Minimum fraction of eligible humans who must vote |
+| `sm_insvote_ratio` | `0.60` | Minimum Yes fraction for Difficulty/Map |
+| `sm_insvote_kick_ratio` | `0.65` | Minimum Yes fraction for Kick |
+| `sm_insvote_min_turnout` | `0.50` | Minimum fraction of eligible humans who must vote (when `nonvote_as_no` is off for that vote) |
+| `sm_insvote_nonvote_as_no` | `1` | Count non-voters as No (`0` = off, `1` = kick only, `2` = all votes) |
 | `sm_insvote_cooldown` | `45` | Global cooldown (seconds) after any vote finishes |
 | `sm_insvote_fail_cooldown` | `120` | Caller cooldown (seconds) after a failed vote |
 | `sm_insvote_kick_target_cooldown` | `180` | Target cooldown (seconds) after a failed kick vote |

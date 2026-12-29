@@ -40,6 +40,7 @@ ConVar g_cvDuration;
 ConVar g_cvRatio;
 ConVar g_cvKickRatio;
 ConVar g_cvMinTurnout;
+ConVar g_cvNonVoteAsNo;
 ConVar g_cvCooldown;
 ConVar g_cvFailCooldown;
 ConVar g_cvKickTargetCooldown;
@@ -108,9 +109,10 @@ public void OnPluginStart()
 
     g_cvEnabled            = CreateConVar("sm_insvote_enabled",              "1",    "Enable or disable !vote (1 = enabled, 0 = disabled)", FCVAR_NOTIFY, true, 0.0, true, 1.0);
     g_cvDuration           = CreateConVar("sm_insvote_duration",             "20",   "Vote duration in seconds", _, true, 5.0, true, 120.0);
-    g_cvRatio              = CreateConVar("sm_insvote_ratio",                "0.60", "Minimum Yes fraction of votes cast for Difficulty and Map votes", _, true, 0.01, true, 1.0);
-    g_cvKickRatio          = CreateConVar("sm_insvote_kick_ratio",           "0.65", "Minimum Yes fraction of votes cast for Kick votes", _, true, 0.01, true, 1.0);
-    g_cvMinTurnout         = CreateConVar("sm_insvote_min_turnout",          "0.50", "Minimum fraction of eligible human voters who must cast a vote", _, true, 0.0, true, 1.0);
+    g_cvRatio              = CreateConVar("sm_insvote_ratio",                "0.60", "Minimum Yes fraction of votes for Difficulty and Map votes", _, true, 0.01, true, 1.0);
+    g_cvKickRatio          = CreateConVar("sm_insvote_kick_ratio",           "0.65", "Minimum Yes fraction of votes for Kick votes", _, true, 0.01, true, 1.0);
+    g_cvMinTurnout         = CreateConVar("sm_insvote_min_turnout",          "0.50", "Minimum fraction of eligible human voters who must cast a vote (when nonvote_as_no is off for that vote)", _, true, 0.0, true, 1.0);
+    g_cvNonVoteAsNo        = CreateConVar("sm_insvote_nonvote_as_no",        "1",    "Count eligible players who did not vote as No (0 = off, 1 = kick votes only, 2 = all votes)", _, true, 0.0, true, 2.0);
     g_cvCooldown           = CreateConVar("sm_insvote_cooldown",             "45",   "Global cooldown in seconds after any vote ends", _, true, 0.0, true, 600.0);
     g_cvFailCooldown       = CreateConVar("sm_insvote_fail_cooldown",        "120",  "Per-caller cooldown in seconds after initiating a failed vote", _, true, 0.0, true, 1800.0);
     g_cvKickTargetCooldown = CreateConVar("sm_insvote_kick_target_cooldown", "180",  "Per-target cooldown in seconds after a failed kick vote", _, true, 0.0, true, 1800.0);
@@ -168,8 +170,10 @@ public void OnClientDisconnect(int client)
         if (g_iEligibleCount > 0)
             g_iEligibleCount--;
 
-        if (AllEligibleVoted())
-            FinishActiveVote();
+        // Defer completion slightly so KickClient/BanClient/ForceChangeLevel
+        // never execute inside the same GameFrame as a client disconnect.
+        if (IsVoteDecided())
+            CreateTimer(0.1, Timer_CheckVoteDecided, _, TIMER_FLAG_NO_MAPCHANGE);
     }
 }
 
@@ -207,6 +211,29 @@ static void ClearActiveVoteState()
 static bool IsVoteAdmin(int client)
 {
     return (client > 0 && CheckCommandAccess(client, "sm_insvote_bypass", ADMFLAG_VOTE, true));
+}
+
+static bool IsActivePlayTeam(int team)
+{
+    // In INS:MIC, active combat teams are 1 and 2; 0 is Unassigned and 3 is Spectator.
+    return (team == 1 || team == 2);
+}
+
+static bool IsNonVoteAsNoActive(VoteType voteType)
+{
+    int mode = g_cvNonVoteAsNo.IntValue;
+    if (mode >= 2)
+        return (voteType != VoteType_None);
+    if (mode == 1)
+        return (voteType == VoteType_Kick);
+    return false;
+}
+
+static float GetActiveVoteRequiredRatio()
+{
+    return (g_eActiveVote == VoteType_Kick)
+         ? g_cvKickRatio.FloatValue
+         : g_cvRatio.FloatValue;
 }
 
 static void GetClientCooldownKey(int client, char[] buffer, int maxlen)
@@ -321,7 +348,10 @@ static int CountEligibleKickHumans(int teamFilter)
     {
         if (!IsClientInGame(i) || IsFakeClient(i))
             continue;
-        if (teamFilter != -1 && GetClientTeam(i) != teamFilter)
+        int team = GetClientTeam(i);
+        if (!IsActivePlayTeam(team))
+            continue;
+        if (teamFilter != -1 && team != teamFilter)
             continue;
         count++;
     }
@@ -350,6 +380,12 @@ static bool CanCallerStartVote(int client, bool notify)
 
     if (IsVoteAdmin(client))
         return true;
+
+    if (!IsActivePlayTeam(GetClientTeam(client)))
+    {
+        if (notify) PrintToChat(client, "%t", "Vote Must Join Team");
+        return false;
+    }
 
     int smDelay = CheckVoteDelay();
     if (smDelay > 0)
@@ -386,7 +422,10 @@ static int CollectHumanVoters(int[] clients, int maxClients, int excludeClient, 
             continue;
         if (!IsClientInGame(i) || IsFakeClient(i))
             continue;
-        if (teamFilter != -1 && GetClientTeam(i) != teamFilter)
+        int team = GetClientTeam(i);
+        if (!IsActivePlayTeam(team))
+            continue;
+        if (teamFilter != -1 && team != teamFilter)
             continue;
         clients[count++] = i;
     }
@@ -521,7 +560,10 @@ static void ShowKickTargetMenu(int client)
     {
         if (i == client || !IsClientInGame(i) || IsFakeClient(i))
             continue;
-        if (teamFilter != -1 && GetClientTeam(i) != teamFilter)
+        int team = GetClientTeam(i);
+        if (!IsActivePlayTeam(team))
+            continue;
+        if (teamFilter != -1 && team != teamFilter)
             continue;
         if (!CanUserTarget(client, i))
             continue;
@@ -570,6 +612,11 @@ public int Handler_KickMenu(Menu menu, MenuAction action, int client, int param2
         if (target == client || !CanUserTarget(client, target))
         {
             PrintToChat(client, "%t", "Kick Target Immune");
+            return 0;
+        }
+        if (!IsActivePlayTeam(GetClientTeam(target)))
+        {
+            PrintToChat(client, "%t", "Kick Target Spectator");
             return 0;
         }
         if (g_cvKickTeamOnly.BoolValue && GetClientTeam(target) != GetClientTeam(client))
@@ -631,7 +678,7 @@ static void StartKickVote(int caller, int target, int teamFilter)
     }
     GetClientIP(target, g_sVoteTargetIP, sizeof(g_sVoteTargetIP), true);
 
-    if (!LaunchYesNoVote(voters, voterCount))
+    if (!LaunchYesNoVote(voters, voterCount, caller))
     {
         ClearActiveVoteState();
         PrintToChat(caller, "%t", "Vote Already Active");
@@ -639,6 +686,8 @@ static void StartKickVote(int caller, int target, int teamFilter)
     }
 
     PrintToChatAll("%t", "Vote Started Kick", g_sVoteCallerName, g_sVoteTargetName);
+    if (IsVoteDecided())
+        FinishActiveVote();
 }
 
 // ============================================================================
@@ -734,7 +783,7 @@ static void StartDifficultyVote(int caller, const char[] diffKey)
     GetClientName(caller, g_sVoteCallerName, sizeof(g_sVoteCallerName));
     strcopy(g_sVoteValue, sizeof(g_sVoteValue), diffKey);
 
-    if (!LaunchYesNoVote(voters, voterCount))
+    if (!LaunchYesNoVote(voters, voterCount, caller))
     {
         ClearActiveVoteState();
         PrintToChat(caller, "%t", "Vote Already Active");
@@ -750,6 +799,9 @@ static void StartDifficultyVote(int caller, const char[] diffKey)
         Format(diffLabel, sizeof(diffLabel), "%T", g_sDifficultyPhraseKeys[diffIdx], i);
         PrintToChat(i, "%T", "Vote Started Difficulty", i, g_sVoteCallerName, diffLabel);
     }
+
+    if (IsVoteDecided())
+        FinishActiveVote();
 }
 
 // ============================================================================
@@ -863,7 +915,7 @@ static void StartMapVote(int caller, const char[] mapName)
     GetClientName(caller, g_sVoteCallerName, sizeof(g_sVoteCallerName));
     strcopy(g_sVoteValue, sizeof(g_sVoteValue), mapName);
 
-    if (!LaunchYesNoVote(voters, voterCount))
+    if (!LaunchYesNoVote(voters, voterCount, caller))
     {
         ClearActiveVoteState();
         PrintToChat(caller, "%t", "Vote Already Active");
@@ -871,6 +923,8 @@ static void StartMapVote(int caller, const char[] mapName)
     }
 
     PrintToChatAll("%t", "Vote Started Map", g_sVoteCallerName, g_sVoteValue);
+    if (IsVoteDecided())
+        FinishActiveVote();
 }
 
 // ============================================================================
@@ -887,7 +941,45 @@ static bool AllEligibleVoted()
     return true;
 }
 
-static bool LaunchYesNoVote(int[] voters, int voterCount)
+static bool IsVoteDecided()
+{
+    if (g_eActiveVote == VoteType_None)
+        return false;
+
+    if (AllEligibleVoted())
+        return true;
+
+    if (IsNonVoteAsNoActive(g_eActiveVote))
+    {
+        int castVotes = g_iYesVotes + g_iNoVotes;
+        int eligible = (g_iEligibleCount > castVotes) ? g_iEligibleCount : castVotes;
+        if (eligible > 0)
+        {
+            int remaining = eligible - castVotes;
+            float req = GetActiveVoteRequiredRatio();
+
+            // Pass is already guaranteed even if every remaining eligible voter votes No.
+            if ((float(g_iYesVotes) / float(eligible)) + 0.0001 >= req)
+                return true;
+
+            // Pass is mathematically impossible even if every remaining eligible voter votes Yes.
+            if ((float(g_iYesVotes + remaining) / float(eligible)) + 0.0001 < req)
+                return true;
+        }
+    }
+
+    return false;
+}
+
+static void FormatVoteSummary(int client, char[] buffer, int maxlen, int yesVotes, int noVotes, int nonVoters)
+{
+    if (nonVoters > 0)
+        Format(buffer, maxlen, "%T", "Vote Summary Abstain", client, yesVotes, noVotes, nonVoters);
+    else
+        Format(buffer, maxlen, "%T", "Vote Summary", client, yesVotes, noVotes);
+}
+
+static bool LaunchYesNoVote(int[] voters, int voterCount, int caller)
 {
     if (IsVoteInProgress() || g_hVoteTimer != null || voterCount <= 0)
         return false;
@@ -911,6 +1003,25 @@ static bool LaunchYesNoVote(int[] voters, int voterCount)
 
     if (g_iEligibleCount <= 0)
         return false;
+
+    // Auto-cast Yes for the caller if they are in the eligible voter pool.
+    if (caller > 0 && caller <= MaxClients && g_bClientEligible[caller])
+    {
+        g_eClientVote[caller] = VoteChoice_Yes;
+        g_iYesVotes = 1;
+    }
+
+    if (IsVoteDecided())
+    {
+        // Defer FinishActiveVote() until after caller prints "Vote Started ...",
+        // marking eligible clients open so they receive the final result panel directly.
+        for (int i = 1; i <= MaxClients; i++)
+        {
+            if (g_bClientEligible[i])
+                g_bClientPanelOpen[i] = true;
+        }
+        return true;
+    }
 
     for (int i = 1; i <= MaxClients; i++)
     {
@@ -996,7 +1107,7 @@ static void SendVotePanelToClient(int client)
     g_bClientPanelOpen[client] = sent;
 }
 
-static void SendFinalVoteResultPanels(bool passed)
+static void SendFinalVoteResultPanels(bool passed, int nonVoters)
 {
     for (int i = 1; i <= MaxClients; i++)
     {
@@ -1018,6 +1129,11 @@ static void SendFinalVoteResultPanels(bool passed)
         panel.DrawText(line);
         Format(line, sizeof(line), "%T", "Vote Tally No", i, g_iNoVotes);
         panel.DrawText(line);
+        if (nonVoters > 0)
+        {
+            Format(line, sizeof(line), "%T", "Vote Tally Abstain", i, nonVoters);
+            panel.DrawText(line);
+        }
         Format(line, sizeof(line), "%T", passed ? "Vote Result Passed" : "Vote Result Failed", i);
         panel.DrawText(line);
 
@@ -1028,6 +1144,13 @@ static void SendFinalVoteResultPanels(bool passed)
         g_bRedrawingVotePanel = false;
         delete panel;
     }
+}
+
+public Action Timer_CheckVoteDecided(Handle timer)
+{
+    if (g_eActiveVote != VoteType_None && IsVoteDecided())
+        FinishActiveVote();
+    return Plugin_Stop;
 }
 
 public void Frame_RedrawVotePanels()
@@ -1080,7 +1203,7 @@ public int Handler_VotePanel(Menu menu, MenuAction action, int client, int param
             // with the live tally (or final result if this was the deciding vote).
             g_bClientPanelOpen[client] = true;
 
-            if (AllEligibleVoted())
+            if (IsVoteDecided())
             {
                 FinishActiveVote();
             }
@@ -1136,50 +1259,62 @@ static void FinishActiveVote()
 
     int yesVotes = g_iYesVotes;
     int noVotes = g_iNoVotes;
-    int totalVotes = yesVotes + noVotes;
+    int castVotes = yesVotes + noVotes;
 
-    if (totalVotes <= 0)
+    if (castVotes <= 0)
     {
-        SendFinalVoteResultPanels(false);
+        SendFinalVoteResultPanels(false, 0);
         PrintToChatAll("%t", "Vote Failed No Votes");
         ApplyFailureCooldowns();
         ClearActiveVoteState();
         return;
     }
 
-    int eligible = (g_iEligibleCount > totalVotes) ? g_iEligibleCount : totalVotes;
-    int minVotes = RoundToCeil(float(eligible) * g_cvMinTurnout.FloatValue);
-    if (minVotes < 1)
-        minVotes = 1;
+    int eligible = (g_iEligibleCount > castVotes) ? g_iEligibleCount : castVotes;
+    bool nonVoteAsNo = IsNonVoteAsNoActive(g_eActiveVote);
+    int nonVoters = nonVoteAsNo ? (eligible - castVotes) : 0;
 
-    float requiredRatio = (g_eActiveVote == VoteType_Kick)
-                        ? g_cvKickRatio.FloatValue
-                        : g_cvRatio.FloatValue;
+    float requiredRatio = GetActiveVoteRequiredRatio();
     int reqPct = RoundToNearest(requiredRatio * 100.0);
 
-    if (totalVotes < minVotes)
+    if (!nonVoteAsNo)
     {
-        SendFinalVoteResultPanels(false);
-        PrintToChatAll("%t", "Vote Failed Low Turnout", totalVotes, minVotes);
-        ApplyFailureCooldowns();
-        ClearActiveVoteState();
-        return;
+        int minVotes = RoundToCeil(float(eligible) * g_cvMinTurnout.FloatValue);
+        if (minVotes < 1)
+            minVotes = 1;
+
+        if (castVotes < minVotes)
+        {
+            SendFinalVoteResultPanels(false, 0);
+            PrintToChatAll("%t", "Vote Failed Low Turnout", castVotes, minVotes);
+            ApplyFailureCooldowns();
+            ClearActiveVoteState();
+            return;
+        }
     }
 
-    float yesRatio = float(yesVotes) / float(totalVotes);
+    int denominator = nonVoteAsNo ? eligible : castVotes;
+    float yesRatio = float(yesVotes) / float(denominator);
     int yesPct = RoundToNearest(yesRatio * 100.0);
 
     if (yesRatio + 0.0001 < requiredRatio)
     {
-        SendFinalVoteResultPanels(false);
-        PrintToChatAll("%t", "Vote Failed Ratio", yesVotes, noVotes, yesPct, reqPct);
+        SendFinalVoteResultPanels(false, nonVoters);
+        for (int i = 1; i <= MaxClients; i++)
+        {
+            if (!IsClientInGame(i) || IsFakeClient(i))
+                continue;
+            char summary[96];
+            FormatVoteSummary(i, summary, sizeof(summary), yesVotes, noVotes, nonVoters);
+            PrintToChat(i, "%T", "Vote Failed Ratio", i, summary, yesPct, reqPct);
+        }
         ApplyFailureCooldowns();
         ClearActiveVoteState();
         return;
     }
 
     // Vote passed!
-    SendFinalVoteResultPanels(true);
+    SendFinalVoteResultPanels(true, nonVoters);
 
     // Clear active vote flag before calling external natives (e.g. SBPP_BanPlayer)
     // so an exception in another plugin can never wedge ins_votes until map change.
@@ -1189,11 +1324,11 @@ static void FinishActiveVote()
     switch (passedType)
     {
         case VoteType_Kick:
-            ExecuteKickPass(yesVotes, noVotes, yesPct);
+            ExecuteKickPass(yesVotes, noVotes, nonVoters, yesPct);
         case VoteType_Difficulty:
-            ExecuteDifficultyPass(yesVotes, noVotes, yesPct);
+            ExecuteDifficultyPass(yesVotes, noVotes, nonVoters, yesPct);
         case VoteType_Map:
-            ExecuteMapPass(yesVotes, noVotes, yesPct);
+            ExecuteMapPass(yesVotes, noVotes, nonVoters, yesPct);
     }
 
     ClearActiveVoteState();
@@ -1217,7 +1352,7 @@ static void ApplyFailureCooldowns()
 // Vote Pass Actions
 // ============================================================================
 
-static void ExecuteKickPass(int yesVotes, int noVotes, int yesPct)
+static void ExecuteKickPass(int yesVotes, int noVotes, int nonVoters, int yesPct)
 {
     int banTime = g_cvBanTime.IntValue;
     bool useSBPP = (g_cvBanSourceBans.BoolValue && IsSourceBansAvailable());
@@ -1228,12 +1363,19 @@ static void ExecuteKickPass(int yesVotes, int noVotes, int yesPct)
     int target = GetClientOfUserId(g_iVoteTargetUserId);
     if (target > 0 && IsClientInGame(target))
     {
-        LogAction(0, target, "[ins_votes] Vote kick passed against %L (ban=%d min, sb=%d, caller=%s)",
-                  target, banTime, useSBPP ? 1 : 0, g_sVoteCallerName);
+        LogAction(0, target, "[ins_votes] Vote kick passed against %L (yes=%d, no=%d, abstain=%d, pct=%d%%, ban=%d min, sb=%d, caller=%s)",
+                  target, yesVotes, noVotes, nonVoters, yesPct, banTime, useSBPP ? 1 : 0, g_sVoteCallerName);
 
         if (banTime > 0)
         {
-            PrintToChatAll("%t", "Vote Passed Kick Ban", g_sVoteTargetName, banTime, yesVotes, noVotes, yesPct);
+            for (int i = 1; i <= MaxClients; i++)
+            {
+                if (!IsClientInGame(i) || IsFakeClient(i))
+                    continue;
+                char summary[96];
+                FormatVoteSummary(i, summary, sizeof(summary), yesVotes, noVotes, nonVoters);
+                PrintToChat(i, "%T", "Vote Passed Kick Ban", i, g_sVoteTargetName, banTime, summary, yesPct);
+            }
             if (useSBPP)
             {
                 SBPP_BanPlayer(0, target, banTime, reason);
@@ -1249,7 +1391,14 @@ static void ExecuteKickPass(int yesVotes, int noVotes, int yesPct)
         {
             char kickMsg[192];
             Format(kickMsg, sizeof(kickMsg), "%T", "Kick Disconnect Message Only", target);
-            PrintToChatAll("%t", "Vote Passed Kick Only", g_sVoteTargetName, yesVotes, noVotes, yesPct);
+            for (int i = 1; i <= MaxClients; i++)
+            {
+                if (!IsClientInGame(i) || IsFakeClient(i))
+                    continue;
+                char summary[96];
+                FormatVoteSummary(i, summary, sizeof(summary), yesVotes, noVotes, nonVoters);
+                PrintToChat(i, "%T", "Vote Passed Kick Only", i, g_sVoteTargetName, summary, yesPct);
+            }
             KickClient(target, "%s", kickMsg);
         }
         return;
@@ -1297,23 +1446,44 @@ static void ExecuteKickPass(int yesVotes, int noVotes, int yesPct)
 
         if (banned)
         {
-            PrintToChatAll("%t", "Vote Passed Kick Evaded", g_sVoteTargetName, banTime, yesVotes, noVotes, yesPct);
-            LogAction(0, -1, "[ins_votes] Anti-evasion ban applied to %s (%s / %s, ban=%d min, sb=%d, caller=%s)",
-                      g_sVoteTargetName, g_sVoteTargetAuth, g_sVoteTargetIP, banTime,
+            for (int i = 1; i <= MaxClients; i++)
+            {
+                if (!IsClientInGame(i) || IsFakeClient(i))
+                    continue;
+                char summary[96];
+                FormatVoteSummary(i, summary, sizeof(summary), yesVotes, noVotes, nonVoters);
+                PrintToChat(i, "%T", "Vote Passed Kick Evaded", i, g_sVoteTargetName, banTime, summary, yesPct);
+            }
+            LogAction(0, -1, "[ins_votes] Anti-evasion ban applied to %s (%s / %s, yes=%d, no=%d, abstain=%d, pct=%d%%, ban=%d min, sb=%d, caller=%s)",
+                      g_sVoteTargetName, g_sVoteTargetAuth, g_sVoteTargetIP, yesVotes, noVotes, nonVoters, yesPct, banTime,
                       useSBPP ? 1 : 0, g_sVoteCallerName);
         }
         else
         {
-            PrintToChatAll("%t", "Vote Passed Kick Left", g_sVoteTargetName, yesVotes, noVotes, yesPct);
+            for (int i = 1; i <= MaxClients; i++)
+            {
+                if (!IsClientInGame(i) || IsFakeClient(i))
+                    continue;
+                char summary[96];
+                FormatVoteSummary(i, summary, sizeof(summary), yesVotes, noVotes, nonVoters);
+                PrintToChat(i, "%T", "Vote Passed Kick Left", i, g_sVoteTargetName, summary, yesPct);
+            }
         }
     }
     else
     {
-        PrintToChatAll("%t", "Vote Passed Kick Left", g_sVoteTargetName, yesVotes, noVotes, yesPct);
+        for (int i = 1; i <= MaxClients; i++)
+        {
+            if (!IsClientInGame(i) || IsFakeClient(i))
+                continue;
+            char summary[96];
+            FormatVoteSummary(i, summary, sizeof(summary), yesVotes, noVotes, nonVoters);
+            PrintToChat(i, "%T", "Vote Passed Kick Left", i, g_sVoteTargetName, summary, yesPct);
+        }
     }
 }
 
-static void ExecuteDifficultyPass(int yesVotes, int noVotes, int yesPct)
+static void ExecuteDifficultyPass(int yesVotes, int noVotes, int nonVoters, int yesPct)
 {
     ServerCommand("insbot difficulty %s", g_sVoteValue);
     ServerExecute();
@@ -1323,42 +1493,53 @@ static void ExecuteDifficultyPass(int yesVotes, int noVotes, int yesPct)
     {
         if (!IsClientInGame(i) || IsFakeClient(i))
             continue;
-        char diffLabel[32];
+        char diffLabel[32], summary[96];
         if (diffIdx >= 0)
             Format(diffLabel, sizeof(diffLabel), "%T", g_sDifficultyPhraseKeys[diffIdx], i);
         else
             strcopy(diffLabel, sizeof(diffLabel), g_sVoteValue);
-        PrintToChat(i, "%T", "Vote Passed Difficulty", i, diffLabel, yesVotes, noVotes, yesPct);
+        FormatVoteSummary(i, summary, sizeof(summary), yesVotes, noVotes, nonVoters);
+        PrintToChat(i, "%T", "Vote Passed Difficulty", i, diffLabel, summary, yesPct);
     }
 
-    LogAction(0, -1, "[ins_votes] Bot difficulty changed to '%s' by vote (%d/%d, %d%%, caller=%s)",
-              g_sVoteValue, yesVotes, yesVotes + noVotes, yesPct, g_sVoteCallerName);
+    LogAction(0, -1, "[ins_votes] Bot difficulty changed to '%s' by vote (%d/%d, abstain=%d, %d%%, caller=%s)",
+              g_sVoteValue, yesVotes, yesVotes + noVotes + nonVoters, nonVoters, yesPct, g_sVoteCallerName);
 }
 
-static void ExecuteMapPass(int yesVotes, int noVotes, int yesPct)
+static void ExecuteMapPass(int yesVotes, int noVotes, int nonVoters, int yesPct)
 {
     strcopy(g_sPendingMap, sizeof(g_sPendingMap), g_sVoteValue);
     float delay = g_cvMapChangeDelay.FloatValue;
 
     if (delay <= 0.0)
     {
-        PrintToChatAll("%t", "Vote Passed Map Now", g_sPendingMap, yesVotes, noVotes, yesPct);
-        LogAction(0, -1, "[ins_votes] Changing map immediately to '%s' by vote (%d/%d, %d%%, caller=%s)",
-                  g_sPendingMap, yesVotes, yesVotes + noVotes, yesPct, g_sVoteCallerName);
+        for (int i = 1; i <= MaxClients; i++)
+        {
+            if (!IsClientInGame(i) || IsFakeClient(i))
+                continue;
+            char summary[96];
+            FormatVoteSummary(i, summary, sizeof(summary), yesVotes, noVotes, nonVoters);
+            PrintToChat(i, "%T", "Vote Passed Map Now", i, g_sPendingMap, summary, yesPct);
+        }
+        LogAction(0, -1, "[ins_votes] Changing map immediately to '%s' by vote (%d/%d, abstain=%d, %d%%, caller=%s)",
+                  g_sPendingMap, yesVotes, yesVotes + noVotes + nonVoters, nonVoters, yesPct, g_sVoteCallerName);
         ForceChangeLevel(g_sPendingMap, "Player map vote");
         return;
     }
 
     int delaySec = RoundToCeil(delay);
-    PrintToChatAll("%t", "Vote Passed Map Delay", g_sPendingMap, delaySec, yesVotes, noVotes, yesPct);
     for (int i = 1; i <= MaxClients; i++)
     {
-        if (IsClientInGame(i) && !IsFakeClient(i))
-            PrintHintText(i, "%T", "Vote Map Hint", i, g_sPendingMap, delaySec);
+        if (!IsClientInGame(i) || IsFakeClient(i))
+            continue;
+        char summary[96];
+        FormatVoteSummary(i, summary, sizeof(summary), yesVotes, noVotes, nonVoters);
+        PrintToChat(i, "%T", "Vote Passed Map Delay", i, g_sPendingMap, delaySec, summary, yesPct);
+        PrintHintText(i, "%T", "Vote Map Hint", i, g_sPendingMap, delaySec);
     }
 
-    LogAction(0, -1, "[ins_votes] Changing map to '%s' in %.1fs by vote (%d/%d, %d%%, caller=%s)",
-              g_sPendingMap, delay, yesVotes, yesVotes + noVotes, yesPct, g_sVoteCallerName);
+    LogAction(0, -1, "[ins_votes] Changing map to '%s' in %.1fs by vote (%d/%d, abstain=%d, %d%%, caller=%s)",
+              g_sPendingMap, delay, yesVotes, yesVotes + noVotes + nonVoters, nonVoters, yesPct, g_sVoteCallerName);
 
     g_hMapChangeTimer = CreateTimer(delay, Timer_ChangeMap, _, TIMER_FLAG_NO_MAPCHANGE);
 }

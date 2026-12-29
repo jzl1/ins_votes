@@ -120,6 +120,27 @@
 		"ru"			"Нет: {1}"
 	}
 
+	"Vote Tally Abstain"
+	{
+		"#format"		"{1:d}"
+		"en"			"Abstain: {1}"
+		"ru"			"Воздержались: {1}"
+	}
+
+	"Vote Summary"
+	{
+		"#format"		"{1:d},{2:d}"
+		"en"			"{1} Yes / {2} No"
+		"ru"			"Да: {1} / Нет: {2}"
+	}
+
+	"Vote Summary Abstain"
+	{
+		"#format"		"{1:d},{2:d},{3:d}"
+		"en"			"{1} Yes / {2} No / {3} Abstain"
+		"ru"			"Да: {1} / Нет: {2} / Воздержались: {3}"
+	}
+
 	"Vote Your Choice"
 	{
 		"#format"		"{1:s}"
@@ -198,6 +219,12 @@
 		"ru"			"[Голосование] Нет подходящих игроков для голосования."
 	}
 
+	"Vote Must Join Team"
+	{
+		"en"			"[Vote] You must join a team to start a vote."
+		"ru"			"[Голосование] Вы должны присоединиться к команде, чтобы начать голосование."
+	}
+
 	"Kick Not Enough Humans"
 	{
 		"#format"		"{1:d}"
@@ -221,6 +248,12 @@
 	{
 		"en"			"[Vote] You cannot start a kick vote against that player."
 		"ru"			"[Голосование] Нельзя начать голосование за кик этого игрока."
+	}
+
+	"Kick Target Spectator"
+	{
+		"en"			"[Vote] Spectators cannot be kicked by player vote."
+		"ru"			"[Голосование] Нельзя кикнуть наблюдателя голосованием."
 	}
 
 	"Kick Target Cooldown"
@@ -303,37 +336,37 @@
 
 	"Vote Failed Ratio"
 	{
-		"#format"		"{1:d},{2:d},{3:d},{4:d}"
-		"en"			"[Vote] Vote failed ({1} Yes / {2} No, {3}% - need {4}%)."
-		"ru"			"[Голосование] Голосование не прошло (Да: {1} / Нет: {2}, {3}% - нужно {4}%)."
+		"#format"		"{1:s},{2:d},{3:d}"
+		"en"			"[Vote] Vote failed ({1}, {2}% - need {3}%)."
+		"ru"			"[Голосование] Голосование не прошло ({1}, {2}% - нужно {3}%)."
 	}
 
 	"Vote Passed Kick Ban"
 	{
-		"#format"		"{1:s},{2:d},{3:d},{4:d},{5:d}"
-		"en"			"[Vote] Vote passed ({3} Yes / {4} No, {5}%): banning {1} for {2} min."
-		"ru"			"[Голосование] Голосование прошло (Да: {3} / Нет: {4}, {5}%): бан {1} на {2} мин."
+		"#format"		"{1:s},{2:d},{3:s},{4:d}"
+		"en"			"[Vote] Vote passed ({3}, {4}%): banning {1} for {2} min."
+		"ru"			"[Голосование] Голосование прошло ({3}, {4}%): бан {1} на {2} мин."
 	}
 
 	"Vote Passed Kick Only"
 	{
-		"#format"		"{1:s},{2:d},{3:d},{4:d}"
-		"en"			"[Vote] Vote passed ({2} Yes / {3} No, {4}%): kicking {1}."
-		"ru"			"[Голосование] Голосование прошло (Да: {2} / Нет: {3}, {4}%): кик {1}."
+		"#format"		"{1:s},{2:s},{3:d}"
+		"en"			"[Vote] Vote passed ({2}, {3}%): kicking {1}."
+		"ru"			"[Голосование] Голосование прошло ({2}, {3}%): кик {1}."
 	}
 
 	"Vote Passed Kick Evaded"
 	{
-		"#format"		"{1:s},{2:d},{3:d},{4:d},{5:d}"
-		"en"			"[Vote] Vote passed ({3} Yes / {4} No, {5}%): {1} left mid-vote and was banned for {2} min."
-		"ru"			"[Голосование] Голосование прошло (Да: {3} / Нет: {4}, {5}%): {1} вышел во время голосования и получил бан на {2} мин."
+		"#format"		"{1:s},{2:d},{3:s},{4:d}"
+		"en"			"[Vote] Vote passed ({3}, {4}%): {1} left mid-vote and was banned for {2} min."
+		"ru"			"[Голосование] Голосование прошло ({3}, {4}%): {1} вышел во время голосования и получил бан на {2} мин."
 	}
 
 	"Vote Passed Kick Left"
 	{
-		"#format"		"{1:s},{2:d},{3:d},{4:d}"
-		"en"			"[Vote] Vote passed ({2} Yes / {3} No, {4}%): {1} already left the server."
-		"ru"			"[Голосование] Голосование прошло (Да: {2} / Нет: {3}, {4}%): {1} уже покинул сервер."
+		"#format"		"{1:s},{2:s},{3:d}"
+		"en"			"[Vote] Vote passed ({2}, {3}%): {1} already left the server."
+		"ru"			"[Голосование] Голосование прошло ({2}, {3}%): {1} уже покинул сервер."
 	}
 
 	"Kick Disconnect Message Ban"
@@ -351,23 +384,23 @@
 
 	"Vote Passed Difficulty"
 	{
-		"#format"		"{1:s},{2:d},{3:d},{4:d}"
-		"en"			"[Vote] Vote passed ({2} Yes / {3} No, {4}%): bot difficulty set to {1}."
-		"ru"			"[Голосование] Голосование прошло (Да: {2} / Нет: {3}, {4}%): сложность ботов — {1}."
+		"#format"		"{1:s},{2:s},{3:d}"
+		"en"			"[Vote] Vote passed ({2}, {3}%): bot difficulty set to {1}."
+		"ru"			"[Голосование] Голосование прошло ({2}, {3}%): сложность ботов — {1}."
 	}
 
 	"Vote Passed Map Delay"
 	{
-		"#format"		"{1:s},{2:d},{3:d},{4:d},{5:d}"
-		"en"			"[Vote] Vote passed ({3} Yes / {4} No, {5}%): changing map to {1} in {2}s."
-		"ru"			"[Голосование] Голосование прошло (Да: {3} / Нет: {4}, {5}%): смена карты на {1} через {2} сек."
+		"#format"		"{1:s},{2:d},{3:s},{4:d}"
+		"en"			"[Vote] Vote passed ({3}, {4}%): changing map to {1} in {2}s."
+		"ru"			"[Голосование] Голосование прошло ({3}, {4}%): смена карты на {1} через {2} сек."
 	}
 
 	"Vote Passed Map Now"
 	{
-		"#format"		"{1:s},{2:d},{3:d},{4:d}"
-		"en"			"[Vote] Vote passed ({2} Yes / {3} No, {4}%): changing map to {1}."
-		"ru"			"[Голосование] Голосование прошло (Да: {2} / Нет: {3}, {4}%): смена карты на {1}."
+		"#format"		"{1:s},{2:s},{3:d}"
+		"en"			"[Vote] Vote passed ({2}, {3}%): changing map to {1}."
+		"ru"			"[Голосование] Голосование прошло ({2}, {3}%): смена карты на {1}."
 	}
 
 	"Vote Map Hint"
